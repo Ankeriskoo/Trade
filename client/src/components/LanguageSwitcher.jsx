@@ -19,10 +19,10 @@ export default function LanguageSwitcher() {
   const isDark = theme === 'dark';
 
   return (
-    <div className="relative language-switcher-wrapper">
+    <div className="relative language-switcher-wrapper w-full">
       <button
         onClick={() => setOpen(!open)}
-        className="btn-3d btn-3d-secondary btn-3d-sm flex items-center gap-2 min-w-[100px]"
+        className="btn-3d btn-3d-secondary btn-3d-sm flex items-center gap-2 w-full justify-between"
         aria-label="Select language"
       >
         <span className="text-lg">{languageFlags[language]}</span>

@@ -1,53 +1,80 @@
 {
-  "name": "trading-tracker-app",
+  "name": "tradetracker-app",
   "private": true,
   "version": "1.0.0",
-  "description": "Trading Tracker desktop app package",
-  "author": "Trading Tracker Team",
+  "description": "TradeTracker desktop application",
+  "author": "TradeTracker Team",
   "main": "main.js",
   "scripts": {
-    "dev": "electron .",
+    "copy-server": "node copy-server.js",
+    "dev": "npm run copy-server && electron .",
     "dist": "electron-builder",
-    "dist:win": "electron-builder --win"
+    "dist:win": "electron-builder --win",
+    "build": "npm run copy-server",
+    "package": "npm run build && electron-builder --win"
   },
   "dependencies": {
-    "better-sqlite3": "^11.0.0",
+    "better-sqlite3": "12.9.0",
+    "compression": "^1.8.1",
     "cors": "^2.8.5",
     "express": "^4.21.0",
+    "helmet": "^8.3.0",
     "multer": "^1.4.5-lts.1",
-    "sharp": "^0.35.3"
+    "sharp": "^0.35.3",
+    "ws": "^8.21.1"
   },
   "devDependencies": {
+    "7zip-bin": "^5.2.0",
     "electron": "31.7.7",
-    "electron-builder": "^24.13.3"
+    "electron-builder": "^24.13.3",
+    "electron-rebuild": "^3.2.9"
   },
   "build": {
-    "appId": "com.tradingtracker.app",
-    "productName": "Trading Tracker",
+    "appId": "com.tradetracker.app",
+    "productName": "TradeTracker",
+    "icon": "icon.png",
     "directories": {
       "output": "../dist"
     },
     "files": [
       "**/*",
       {
-        "from": "../server",
+        "from": "client/dist",
+        "to": "client/dist",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "server",
         "to": "server"
       },
       {
-        "from": "../client/dist",
-        "to": "client/dist"
-      },
-      {
-        "from": "../demo",
+        "from": "demo",
         "to": "demo"
       }
     ],
+    "asarUnpack": [
+      "server/**/*",
+      "client/dist/**/*",
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/sharp/**/*"
+    ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "installerIcon": "icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },

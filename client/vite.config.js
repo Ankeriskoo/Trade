@@ -5,9 +5,12 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:3001',
         changeOrigin: true,
       }
     }

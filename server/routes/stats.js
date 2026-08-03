@@ -11,6 +11,16 @@ router.get('/', (req, res) => {
   if (account_id) { whereClause += ' AND t.account_id = ?'; params.push(account_id); }
   if (account_type && account_type !== 'all') { whereClause += ' AND a.account_type = ?'; params.push(account_type); }
 
+  // Determine starting balance for drawdown calculations
+  let startingBalance = 0;
+  if (account_id) {
+    const account = db.prepare('SELECT starting_balance FROM accounts WHERE id = ?').get(account_id);
+    if (account) startingBalance = account.starting_balance || 0;
+  } else {
+    const totals = db.prepare('SELECT COALESCE(SUM(starting_balance), 0) as total FROM accounts').get();
+    startingBalance = totals.total || 0;
+  }
+
   // Total trades
   const totalTrades = db.prepare(
     `SELECT COUNT(*) as total FROM trades t ${whereClause}`
@@ -148,9 +158,9 @@ router.get('/', (req, res) => {
     wins,
     losses,
     breakevens,
-    winRate: closedTrades > 0 ? ((wins / closedTrades) * 100).toFixed(2) : 0,
+    winRate: closedTrades > 0 ? parseFloat(((wins / closedTrades) * 100).toFixed(2)) : 0,
     totalPL,
-    avgPL: avgPL.toFixed(2),
+    avgPL: parseFloat(avgPL.toFixed(2)),
     profitFactor,
     grossProfit,
     grossLoss,

@@ -60,8 +60,8 @@ Výsledný inštalátor nájdeš v priečinku `dist-electron/`.
 ## Dôležité poznámky
 
 - **Databáza**: V produkčnej vercii sa databáza ukladá do používateľského profilu (`%APPDATA%/Trading Tracker/trading.db`), nie do inštalačného adresára.
-- **Backend port**: Predvolene beží na `3001`. Port je možné zmeniť cez premennú prostredia `PORT`.
-- **Frontend API**: V produkcii frontend komunikuje s backendom cez `http://localhost:3001/api`. V development režime sa používa Vite proxy.
+- **Backend port**: V produkcii aplikácia komunikuje so vzdialeným backendom na `http://16.171.63.109:3001`. Pre lokálny vývoj je možné prepnúť na lokálny server nastavením premennej prostredia `BACKEND_URL=http://localhost:3001`. Port je možné zmeniť cez premennú prostredia `PORT`.
+- **Frontend API**: V produkcii frontend komunikuje s backendom cez `http://16.171.63.109:3001/api`. V development režime sa používa Vite proxy, ktorá presmerúva `/api` požiadavky na `http://16.171.63.109:3001` (alebo na lokálny server ak je nastavený `BACKEND_URL`).
 
 ## npm Workspaces
 

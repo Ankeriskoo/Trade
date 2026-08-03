@@ -1,0 +1,6 @@
+Time,Symbol,Side,Price,Volume,Close Price,Close Time,Profit,Strategy,Emotions
+2024-01-15T10:30:00Z,AAPL,buy,150.25,10,155.75,2024-01-15T15:45:00Z,55.00,Breakout,disciplined
+2024-01-16T09:15:00Z,TSLA,sell,220.50,5,215.80,2024-01-16T11:20:00Z,23.50,Trend Following,disciplined
+2024-01-17T14:00:00Z,MSFT,buy,380.00,8,378.20,2024-01-17T16:30:00Z,-14.40,Mean Reversion,fomo
+2024-01-18T10:45:00Z,NVDA,buy,490.10,3,495.60,2024-01-18T13:10:00Z,16.50,Breakout,disciplined
+2024-01-19T11:30:00Z,AMZN,sell,160.00,12,158.40,2024-01-19T14:00:00Z,19.20,Trend Following,greed

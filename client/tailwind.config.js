@@ -7,8 +7,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        profit: '#22c55e',
-        loss: '#ef4444',
+        profit: '#34d399',
+        loss: '#f87171',
+        gold: {
+          400: '#fbbf24',
+          500: '#f59e0b',
+          600: '#d97706',
+          700: '#b45309',
+        },
+        surface: {
+          DEFAULT: '#09090b',
+          hover: '#141417',
+          border: '#1f1f23',
+        },
         dark: {
           50: '#f8fafc',
           100: '#f1f5f9',
@@ -23,6 +34,9 @@ export default {
           900: '#0f172a',
           950: '#020617',
         }
+      },
+      fontFamily: {
+        mono: ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       }
     },
   },

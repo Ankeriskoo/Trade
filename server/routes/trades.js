@@ -26,7 +26,11 @@ router.get('/', (req, res) => {
 
   query += ' ORDER BY t.entry_date DESC';
   const trades = db.prepare(query).all(...params);
-  res.json(trades.map(t => ({ ...t, emotions: t.emotions ? t.emotions.split(',').filter(Boolean) : [] })));
+  res.json(trades.map(t => ({
+    ...t,
+    emotions: t.emotions ? t.emotions.split(',').filter(Boolean) : [],
+    off_plan_reasons: (() => { try { return JSON.parse(t.off_plan_reasons || '[]'); } catch { return []; } })(),
+  })));
 });
 
 // Get single trade
@@ -36,12 +40,13 @@ router.get('/:id', (req, res) => {
   ).get(req.params.id);
   if (!trade) return res.status(404).json({ error: 'Trade not found' });
   trade.emotions = trade.emotions ? trade.emotions.split(',').filter(Boolean) : [];
+  try { trade.off_plan_reasons = JSON.parse(trade.off_plan_reasons || '[]'); } catch { trade.off_plan_reasons = []; }
   res.json(trade);
 });
 
 // Create trade
 router.post('/', (req, res) => {
-  const { account_id, symbol, type, entry_price, exit_price, quantity, entry_date, exit_date, strategy, notes, emotions, status } = req.body;
+  const { account_id, symbol, type, entry_price, exit_price, quantity, entry_date, exit_date, strategy, notes, emotions, status, stop_loss, take_profit, off_plan_reasons } = req.body;
 
   if (!account_id || !symbol || !type || !entry_price || !quantity || !entry_date) {
     return res.status(400).json({ error: 'Missing required fields: account_id, symbol, type, entry_price, quantity, entry_date' });
@@ -51,16 +56,18 @@ router.post('/', (req, res) => {
 
   const tradeStatus = exit_price ? 'closed' : (status || 'open');
   const emotionsStr = Array.isArray(emotions) ? emotions.join(',') : (emotions || '');
+  const offPlanReasonsStr = Array.isArray(off_plan_reasons) ? JSON.stringify(off_plan_reasons) : (off_plan_reasons || '[]');
 
   const result = db.prepare(
-    `INSERT INTO trades (account_id, symbol, type, entry_price, exit_price, quantity, entry_date, exit_date, profit_loss, strategy, notes, emotions, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(account_id, symbol, type, entry_price, exit_price || null, quantity, entry_date, exit_date || null, profit_loss, strategy || '', notes || '', emotionsStr, tradeStatus);
+    `INSERT INTO trades (account_id, symbol, type, entry_price, exit_price, quantity, entry_date, exit_date, profit_loss, strategy, notes, emotions, status, stop_loss, take_profit, off_plan_reasons)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(account_id, symbol, type, entry_price, exit_price || null, quantity, entry_date, exit_date || null, profit_loss, strategy || '', notes || '', emotionsStr, tradeStatus, stop_loss || null, take_profit || null, offPlanReasonsStr);
 
   const trade = db.prepare(
     'SELECT t.*, a.name as account_name, a.account_type as account_type FROM trades t JOIN accounts a ON t.account_id = a.id WHERE t.id = ?'
   ).get(result.lastInsertRowid);
-  trade.emotions = emotionsStr ? emotionsStr.split(',').filter(Boolean) : [];
+  trade.emotions = trade.emotions ? trade.emotions.split(',').filter(Boolean) : [];
+  try { trade.off_plan_reasons = JSON.parse(trade.off_plan_reasons || '[]'); } catch { trade.off_plan_reasons = []; }
   res.status(201).json(trade);
 });
 
@@ -95,6 +102,7 @@ router.put('/:id', (req, res) => {
     'SELECT t.*, a.name as account_name, a.account_type as account_type FROM trades t JOIN accounts a ON t.account_id = a.id WHERE t.id = ?'
   ).get(req.params.id);
   trade.emotions = trade.emotions ? trade.emotions.split(',').filter(Boolean) : [];
+  try { trade.off_plan_reasons = JSON.parse(trade.off_plan_reasons || '[]'); } catch { trade.off_plan_reasons = []; }
   res.json(trade);
 });
 

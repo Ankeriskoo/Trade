@@ -6,11 +6,11 @@ export default function ThemeToggle() {
   const { t } = useLanguage();
 
   return (
-    <div className="relative">
+    <div className="relative w-full">
       <select
         value={theme}
         onChange={(e) => setTheme(e.target.value)}
-        className="input-cyber text-xs py-2 pr-8 pl-3 appearance-none cursor-pointer"
+        className="input-cyber text-xs py-2 pr-8 pl-3 appearance-none cursor-pointer w-full"
         aria-label={t('theme')}
       >
         <option value={THEMES.CYBERPUNK}>{t('themeCyberpunk')}</option>

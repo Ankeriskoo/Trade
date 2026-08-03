@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { getAccounts, getStrategies } from '../api';
+import { getAccounts, getStrategies, getTradingPlan } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import EmotionTags from './EmotionTags';
 
 export default function TradeForm({ onSubmit, initialData, onClose }) {
   const [accounts, setAccounts] = useState([]);
   const [strategies, setStrategies] = useState([]);
+  const [tradingPlan, setTradingPlan] = useState(null);
+  const [checklistState, setChecklistState] = useState({});
   const [form, setForm] = useState({
     account_id: initialData?.account_id || '',
     symbol: initialData?.symbol || '',
@@ -20,16 +22,24 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
     strategy: initialData?.strategy || '',
     notes: initialData?.notes || '',
     emotions: initialData?.emotions || [],
+    off_plan_reasons: initialData?.off_plan_reasons || [],
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const { t } = useLanguage();
 
   useEffect(() => {
-    Promise.all([getAccounts(), getStrategies()]).then(([accs, strats]) => {
+    Promise.all([getAccounts(), getStrategies(), getTradingPlan()]).then(([accs, strats, plan]) => {
       setAccounts(accs);
       setStrategies(strats);
-    });
+      setTradingPlan(plan);
+      // Initialize checklist state
+      const initial = {};
+      (plan?.checklist || []).forEach((item, i) => {
+        initial[i] = false;
+      });
+      setChecklistState(initial);
+    }).catch(() => {});
   }, []);
 
   const handleChange = (e) => {
@@ -47,6 +57,17 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
     if (!form.quantity || form.quantity <= 0) errs.quantity = t('validQuantity');
     if (!form.entry_date) errs.entry_date = t('entryDateRequired');
     if (form.exit_price && form.exit_price <= 0) errs.exit_price = t('validExitPrice');
+
+    // Validate checklist: all items must be checked, or flag off-plan (but don't block)
+    // Only validate checklist for new trades, not edits
+    if (!initialData) {
+      const checklistItems = tradingPlan?.checklist || [];
+      const totalChecked = Object.values(checklistState).filter(Boolean).length;
+      if (checklistItems.length > 0 && totalChecked < checklistItems.length) {
+        errs.checklist = t('checklistIncomplete');
+      }
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -55,8 +76,51 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
     e.preventDefault();
     if (!validate()) return;
     setLoading(true);
+
+    // Detect off-plan reasons
+    const offPlanReasons = [];
+
+    // Checklist not fully completed (only for new trades, not edits)
+    if (!initialData) {
+      const checklistItems = tradingPlan?.checklist || [];
+      const totalChecked = Object.values(checklistState).filter(Boolean).length;
+      if (checklistItems.length > 0 && totalChecked < checklistItems.length) {
+        offPlanReasons.push(t('offPlanChecklistSkipped'));
+      }
+    }
+
+    // Risk check: approximate risk as entry_price * quantity against account balance
+    if (tradingPlan?.max_risk_per_trade && form.account_id && form.entry_price && form.quantity) {
+      const account = accounts.find(a => a.id === parseInt(form.account_id, 10));
+      if (account && account.current_balance) {
+        const riskAmount = form.entry_price * form.quantity;
+        const riskPercent = (riskAmount / account.current_balance) * 100;
+        if (riskPercent > tradingPlan.max_risk_per_trade) {
+          offPlanReasons.push(`${t('offPlanRiskExceeded')} (${riskPercent.toFixed(2)}% > ${tradingPlan.max_risk_per_trade}%)`);
+        }
+      }
+    }
+
+    // Trading hours check
+    const tradingHours = tradingPlan?.trading_hours;
+    if (tradingHours?.start && tradingHours?.end && form.entry_date) {
+      const entryTime = new Date(form.entry_date);
+      const dayKey = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][entryTime.getDay()];
+      const enabledDays = tradingHours.enabledDays || [];
+      if (enabledDays.length > 0 && !enabledDays.includes(dayKey)) {
+        offPlanReasons.push(`${t('offPlanOutsideDays')}: ${dayKey}`);
+      } else {
+        const timeStr = entryTime.toTimeString().slice(0, 5);
+        if (timeStr < tradingHours.start || timeStr > tradingHours.end) {
+          offPlanReasons.push(`${t('offPlanOutsideHours')} (${timeStr})`);
+        }
+      }
+    }
+
+    const data = { ...form, off_plan_reasons: offPlanReasons };
+
     try {
-      await onSubmit(form);
+      await onSubmit(data);
     } catch (err) {
       console.error(err);
     } finally {
@@ -253,6 +317,43 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
               ))}
             </select>
           </div>
+
+          {/* Pre-Trade Checklist (from Trading Plan) — only for new trades */}
+          {!initialData && tradingPlan?.checklist && tradingPlan.checklist.length > 0 && (
+            <div className="bg-dark-800/50 rounded-lg p-4 border border-amber-500/15">
+              <div className="flex items-center justify-between mb-3">
+                <label className="text-xs font-medium text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                  <span>✅</span> {t('preTradeChecklist')}
+                </label>
+                <span className="font-mono text-[10px] text-dark-400">
+                  {Object.values(checklistState).filter(Boolean).length}/{tradingPlan.checklist.length}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {tradingPlan.checklist.map((item, idx) => (
+                  <label
+                    key={idx}
+                    className="flex items-center gap-2.5 cursor-pointer group"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checklistState[idx] || false}
+                      onChange={() =>
+                        setChecklistState({ ...checklistState, [idx]: !checklistState[idx] })
+                      }
+                      className="w-4 h-4 rounded border-dark-600 bg-dark-900 text-amber-500 focus:ring-amber-500/30 cursor-pointer"
+                    />
+                    <span className={`text-xs transition-colors ${checklistState[idx] ? 'text-dark-300 line-through' : 'text-dark-200 group-hover:text-white'}`}>
+                      {item}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {errors.checklist && (
+                <p className="text-red-400 text-xs mt-2">{errors.checklist}</p>
+              )}
+            </div>
+          )}
 
           {/* Emotions */}
           <div>

@@ -1,0 +1,134 @@
+name: Electron Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-and-test:
+    name: Lint & Test Client
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-node-${{ hashFiles('**/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Lint client
+        run: npm run lint -w client
+
+      - name: Test client
+        run: npm test -w client
+
+  build-electron-windows:
+    name: Build Electron on Windows
+    runs-on: windows-latest
+    needs: lint-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-node-${{ hashFiles('**/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build frontend
+        run: npm run build:frontend
+
+      - name: Build unpacked app for smoke test
+        run: npm run dist:win -- --dir
+
+      - name: Smoke test unpacked app
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path dist-electron/win-unpacked -Filter "Trading Tracker.exe" | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "Unpacked Electron executable not found"
+            exit 1
+          }
+          Write-Output "Running smoke test for $($exe.FullName)"
+          $logFile = "smoke-test.log"
+          $process = Start-Process -FilePath $exe.FullName -RedirectStandardOutput $logFile -RedirectStandardError "smoke-test.err.log" -PassThru
+          Start-Sleep -Seconds 10
+          $alive = -not $process.HasExited
+          if (-not $alive) {
+            Write-Output "Smoke test log:"
+            Get-Content $logFile -ErrorAction SilentlyContinue | ForEach-Object { Write-Output $_ }
+            Write-Output "Smoke test error log:"
+            Get-Content "smoke-test.err.log" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output $_ }
+            Write-Error "Electron app exited early with code $($process.ExitCode)"
+            exit 1
+          }
+          # Verify backend is responding before killing the process.
+          # Set BACKEND_URL to localhost so the Electron app starts its
+          # local Express server instead of trying to reach the remote AWS.
+          $env:BACKEND_URL = "http://localhost:3001"
+          try {
+            $response = Invoke-WebRequest -Uri "http://localhost:3001/health" -UseBasicParsing -TimeoutSec 5
+            Write-Output "Backend health check passed: $($response.StatusCode)"
+          } catch {
+            Write-Output "Backend health check failed: $_"
+            exit 1
+          }
+
+          # Kill the entire process tree
+          taskkill /T /F /PID $process.Id | Out-Null
+          Write-Output "Smoke test passed: app stayed alive for 10 seconds"
+
+      - name: Upload smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-logs
+          path: |
+            smoke-test.log
+            smoke-test.err.log
+          if-no-files-found: ignore
+
+      - name: Build Windows installer
+        run: npm run dist:win
+
+      - name: Verify installer exists
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path dist-electron -Filter *Setup*.exe -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "No .exe installer found in dist-electron"
+            exit 1
+          }
+          Write-Output "Found installer: $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 2)) MB)"
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist-electron/*Setup*.exe
+          if-no-files-found: error

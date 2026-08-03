@@ -7,6 +7,7 @@ export default function AccountForm({ onSubmit, initialData, onClose }) {
     account_type: initialData?.account_type || 'live',
     description: initialData?.description || '',
     starting_balance: initialData?.starting_balance || '',
+    daily_loss_limit: initialData?.daily_loss_limit ?? '',
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -32,7 +33,7 @@ export default function AccountForm({ onSubmit, initialData, onClose }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      await onSubmit({ ...form, starting_balance: parseFloat(form.starting_balance) || 0 });
+      await onSubmit({ ...form, starting_balance: parseFloat(form.starting_balance) || 0, daily_loss_limit: parseFloat(form.daily_loss_limit) || 0 });
     } catch (err) {
       console.error(err);
     } finally {
@@ -111,6 +112,24 @@ export default function AccountForm({ onSubmit, initialData, onClose }) {
               className={`w-full input-cyber ${errors.starting_balance ? 'border-red-500' : ''}`}
             />
             {errors.starting_balance && <p className="text-red-400 text-xs mt-1">{errors.starting_balance}</p>}
+          </div>
+
+          {/* Daily Loss Limit */}
+          <div>
+            <label className="block text-xs font-medium text-dark-400 uppercase tracking-wider mb-1.5">
+              {t('dailyLossLimit')}
+              {form.account_type === 'prop-firm' && <span className="text-amber-400 ml-1">{t('required')}</span>}
+            </label>
+            <input
+              type="number"
+              name="daily_loss_limit"
+              value={form.daily_loss_limit}
+              onChange={handleChange}
+              step="0.01"
+              placeholder={form.account_type === 'prop-firm' ? '2500.00' : '0.00'}
+              className="w-full input-cyber"
+            />
+            <p className="text-dark-400 text-[10px] mt-1">{t('dailyLossLimitHint')}</p>
           </div>
 
           <div className="flex gap-3 pt-2">
