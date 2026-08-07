@@ -14,11 +14,11 @@ function showFatalError(error) {
   container.style.cssText = 'padding: 2rem; font-family: system-ui, sans-serif; color: #e2e8f0; background: #0f172a; min-height: 100vh;';
 
   const heading = document.createElement('h1');
-  heading.textContent = 'Aplikácia sa nespustila';
+  heading.textContent = 'The app could not start';
   heading.style.cssText = 'color: #f87171; margin-bottom: 1rem;';
 
   const description = document.createElement('p');
-  description.textContent = 'Počas štartu aplikácie sa vyskytla chyba. Prosím, skopírujte nasledujúci text a kontaktujte podporu:';
+  description.textContent = 'An error occurred while starting the app. Please copy the text below and contact support:';
   description.style.marginBottom = '1rem';
 
   const pre = document.createElement('pre');
@@ -26,7 +26,7 @@ function showFatalError(error) {
   pre.style.cssText = 'background: #1e293b; padding: 1rem; border-radius: 0.5rem; overflow: auto; white-space: pre-wrap; word-break: break-word;';
 
   const button = document.createElement('button');
-  button.textContent = 'Skúsiť znova';
+  button.textContent = 'Try again';
   button.style.cssText = 'margin-top: 1rem; padding: 0.5rem 1rem; cursor: pointer; border-radius: 0.25rem; border: none; background: #22c55e; color: #fff; font-weight: 600;';
   button.addEventListener('click', () => location.reload());
 

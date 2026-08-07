@@ -1,5 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getPropFirmStatus, getPropCoach } from '../api';
+import AIPropCoachWidget from '../components/AIPropCoachWidget';
+import ProBadge from '../components/ProBadge';
+import { useAIContext } from '../context/AIContext';
+import { useLanguage } from '../context/LanguageContext';
+import { usePlan } from '../hooks/usePlan';
 
 const FIRM_TEMPLATES = [
   {
@@ -28,6 +34,10 @@ export default function PropRules() {
   const [status, setStatus] = useState(null);
   const [coach, setCoach] = useState(null);
   const [loading, setLoading] = useState(true);
+  const { riskMultiplier: aiRiskMultiplier, isTradingLocked: aiLocked } = useAIContext();
+  const { t } = useLanguage();
+  const { isPro } = usePlan();
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     Promise.all([
@@ -52,9 +62,15 @@ export default function PropRules() {
 
   return (
     <div className="space-y-4 animate-fade-in">
-      <h1 className="text-lg font-bold text-white tracking-tight">
-        📋 Prop-Firm Rules
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-bold text-white tracking-tight">
+          {t('propFirmRulesTitle')}
+        </h1>
+        {!isPro && <ProBadge featureLabel={t('propFirmRulesTitle')} />}
+      </div>
+
+      {/* Live AI Prop Coach — Central AI State widget (emotion, multiplier, max lots, survival odds) */}
+      <AIPropCoachWidget />
 
       {/* Active Account Status */}
       {status?.active ? (
@@ -64,22 +80,22 @@ export default function PropRules() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
             <div className="bg-dark-800/50 rounded-lg p-3">
-              <p className="text-[10px] text-dark-400 uppercase tracking-wider">Today&apos;s Loss</p>
+              <p className="text-[10px] text-dark-400 uppercase tracking-wider">{t('todaysLoss')}</p>
               <p className={`font-mono text-lg font-bold ${status.today.lossPercent > 80 ? 'text-red-400' : status.today.lossPercent > 50 ? 'text-amber-400' : 'text-emerald-400'}`}>
                 ${status.today.lossUsed?.toFixed(0)}
               </p>
               <p className="text-[10px] text-dark-400 mt-0.5">
-                {status.today.lossPercent?.toFixed(1)}% of limit
+                {status.today.lossPercent?.toFixed(1)}% {t('ofLimit')}
               </p>
             </div>
             <div className="bg-dark-800/50 rounded-lg p-3">
-              <p className="text-[10px] text-dark-400 uppercase tracking-wider">Remaining</p>
+              <p className="text-[10px] text-dark-400 uppercase tracking-wider">{t('remaining')}</p>
               <p className="font-mono text-lg font-bold text-emerald-400">
                 ${status.today.remaining?.toFixed(0)}
               </p>
             </div>
             <div className="bg-dark-800/50 rounded-lg p-3">
-              <p className="text-[10px] text-dark-400 uppercase tracking-wider">Trades Today</p>
+              <p className="text-[10px] text-dark-400 uppercase tracking-wider">{t('tradesToday')}</p>
               <p className="font-mono text-lg font-bold text-white">{status.today.tradesTaken}</p>
             </div>
           </div>
@@ -108,41 +124,53 @@ export default function PropRules() {
                   }`}>
                     {coach.recommendedLots}
                   </p>
-                  <p className="text-[10px] text-dark-400">Max Safe Lots</p>
+                  <p className="text-[10px] text-dark-400">{t('maxSafeLots')}</p>
                 </div>
                 <div className="text-center bg-dark-900/50 rounded-lg p-2.5">
                   <p className="text-xl font-bold font-mono text-white">
                     ${coach.remainingDrawdown?.toFixed(0)}
                   </p>
-                  <p className="text-[10px] text-dark-400">Drawdown Left</p>
+                  <p className="text-[10px] text-dark-400">{t('drawdownLeft')}</p>
                 </div>
                 <div className="text-center bg-dark-900/50 rounded-lg p-2.5">
                   <p className="text-xl font-bold font-mono text-white">
                     {coach.avgStopPips}
                   </p>
-                  <p className="text-[10px] text-dark-400">Avg Stop (pips)</p>
+                  <p className="text-[10px] text-dark-400">
+                    {/* Server reports the average stop in the resolved asset class's own unit (pips / points / $ move) */}
+                    {coach.unitLabel
+                      ? t('avgStopPips').replace(/\([^)]*\)$/, `(${coach.unitLabel})`)
+                      : t('avgStopPips')}
+                  </p>
                 </div>
                 <div className="text-center bg-dark-900/50 rounded-lg p-2.5">
                   <p className={`text-xl font-bold font-mono ${
-                    coach.riskMultiplier >= 1.0 ? 'text-emerald-400' :
-                    coach.riskMultiplier >= 0.6 ? 'text-amber-400' : 'text-red-400'
+                    aiRiskMultiplier >= 1.0 ? 'text-emerald-400' :
+                    aiRiskMultiplier >= 0.6 ? 'text-amber-400' : 'text-red-400'
                   }`}>
-                    {(coach.riskMultiplier * 100).toFixed(0)}%
+                    {(aiRiskMultiplier * 100).toFixed(0)}%
                   </p>
-                  <p className="text-[10px] text-dark-400">AI Multiplier</p>
+                  <p className="text-[10px] text-dark-400">{t('aiMultiplier')}</p>
                 </div>
               </div>
               <p className="text-[10px] text-dark-300 bg-dark-900/50 rounded-lg p-2.5">
                 {coach.message}
-                {coach.guardrailStatus?.locked && (
-                  <span className="text-red-400 ml-1">🔒 Trading locked.</span>
+                {aiLocked && (
+                  <span className="text-red-400 ml-1">🔒 {t('tradingLocked')}</span>
                 )}
               </p>
+              {coach.lotsTruncated && (
+                <p className="text-[10px] text-amber-400 mt-1.5 bg-dark-900/50 rounded-lg p-2.5">
+                  ⚠️ {t('riskTruncatedWarning')
+                    .replace('{size}', coach.recommendedLots)
+                    .replace('{rounded}', coach.roundedLots)}
+                </p>
+              )}
               {coach.lotsAdjusted && (
                 <div className="mt-2 flex items-center gap-1.5 text-[10px] text-dark-400">
-                  <span>Raw limit: {coach.maxLotsRaw} lots</span>
+                  <span>{t('rawLimitLots').replace('{raw}', coach.maxLotsRaw)}</span>
                   <span>→</span>
-                  <span className="font-bold text-amber-400">AI-adjusted: {coach.recommendedLots} lots</span>
+                  <span className="font-bold text-amber-400">{t('aiAdjustedLots').replace('{adjusted}', coach.recommendedLots)}</span>
                 </div>
               )}
             </div>
@@ -151,7 +179,7 @@ export default function PropRules() {
           {/* Survival Odds */}
           <div className="mt-5 p-4 rounded-lg bg-dark-800/50 border border-dark-700/50">
             <h3 className="text-xs font-semibold text-white mb-3 flex items-center gap-2">
-              <span className="text-gold-400">🎲</span> AI Survival Odds
+              <span className="text-gold-400">🎲</span> {t('survivalChance')}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="text-center">
@@ -161,19 +189,19 @@ export default function PropRules() {
                 }`}>
                   {status.survival.odds}%
                 </p>
-                <p className="text-[10px] text-dark-400">Survival Chance</p>
+                <p className="text-[10px] text-dark-400">{t('survivalChance')}</p>
               </div>
               <div className="text-center">
                 <p className="text-lg font-bold font-mono text-white">{status.survival.winRate}%</p>
-                <p className="text-[10px] text-dark-400">Win Rate</p>
+                <p className="text-[10px] text-dark-400">{t('winRateLabel')}</p>
               </div>
               <div className="text-center">
                 <p className="text-lg font-bold font-mono text-white">${status.survival.avgLoss}</p>
-                <p className="text-[10px] text-dark-400">Avg Loss</p>
+                <p className="text-[10px] text-dark-400">{t('avgLossLabel')}</p>
               </div>
               <div className="text-center">
                 <p className="text-lg font-bold font-mono text-white">{status.survival.tradesRemaining}</p>
-                <p className="text-[10px] text-dark-400">Est. Trades Left</p>
+                <p className="text-[10px] text-dark-400">{t('estTradesLeft')}</p>
               </div>
             </div>
           </div>
@@ -185,18 +213,23 @@ export default function PropRules() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
             </svg>
           </div>
-          <h2 className="text-white font-semibold mb-2">No Prop-Firm Account</h2>
+          <h2 className="text-white font-semibold mb-2">{t('noPropFirmAccount')}</h2>
           <p className="text-dark-400 text-sm max-w-md mx-auto mb-2">
-            Create a prop-firm account in <a href="/accounts" className="text-gold-400 underline">Accounts</a> to
-            activate AI-powered rule tracking, daily loss monitoring, and survival odds.
+            {t('createPropFirmAccount').replace('{accounts}', t('accounts'))}
           </p>
+          <button
+            onClick={() => navigate('/accounts')}
+            className="mt-2 btn-3d btn-3d-primary btn-3d-sm text-xs inline-flex items-center gap-1.5"
+          >
+            ➕ {t('connectAccount')}
+          </button>
         </div>
       )}
 
       {/* Firm Templates Reference */}
       <div className="oled-card p-5">
         <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-          <span className="text-amber-400">📚</span> Firm Rule Reference
+          <span className="text-amber-400">📚</span> {t('firmRuleReference')}
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {FIRM_TEMPLATES.map((firm) => (
@@ -205,19 +238,19 @@ export default function PropRules() {
               <h3 className={`text-sm font-bold text-${firm.color}-400 mb-3`}>{firm.name}</h3>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-dark-400">Daily Loss</span>
+                  <span className="text-dark-400">{t('dailyLossLabel')}</span>
                   <span className="text-white font-mono">{firm.rules.dailyLoss}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-dark-400">Max Loss</span>
+                  <span className="text-dark-400">{t('maxLossLabel')}</span>
                   <span className="text-white font-mono">{firm.rules.maxLoss}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-dark-400">Profit Target</span>
+                  <span className="text-dark-400">{t('profitTargetLabel')}</span>
                   <span className="text-white font-mono">{firm.rules.profitTarget}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-dark-400">Min Days</span>
+                  <span className="text-dark-400">{t('minDaysLabel')}</span>
                   <span className="text-white font-mono">{firm.rules.minDays}</span>
                 </div>
               </div>

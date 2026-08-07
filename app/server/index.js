@@ -16,6 +16,7 @@ const strategiesRouter = require('./routes/strategies');
 const profileRouter = require('./routes/profile');
 const tradingPlanRouter = require('./routes/trading-plan');
 const aiBrainRouter = require('./routes/ai-brain');
+const settingsRouter = require('./routes/settings');
 
 const app = express();
 // Use an explicit PORT env var when set. For packaged Electron builds the
@@ -57,6 +58,7 @@ app.use('/api/strategies', strategiesRouter);
 app.use('/api/profile', profileRouter);
 app.use('/api/trading-plan', tradingPlanRouter);
 app.use('/api/ai-brain', aiBrainRouter);
+app.use('/api/settings', settingsRouter);
 
 // Serve static files from the client/dist folder (if present).
 // On standalone API servers the frontend may not be deployed; skip gracefully.

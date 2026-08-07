@@ -2,15 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { getTradingPlan, updateTradingPlan } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
-const DAYS = [
-  { key: 'monday', label: 'Po' },
-  { key: 'tuesday', label: 'Ut' },
-  { key: 'wednesday', label: 'St' },
-  { key: 'thursday', label: 'Št' },
-  { key: 'friday', label: 'Pi' },
-  { key: 'saturday', label: 'So' },
-  { key: 'sunday', label: 'Ne' },
-];
+const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAYS = DAY_KEYS.map((key, i) => ({ key: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][i], labelKey: key }));
 
 export default function TradingPlan() {
   const { t } = useLanguage();
@@ -239,7 +232,7 @@ export default function TradingPlan() {
                         : 'bg-dark-800/50 border-dark-700/50 text-dark-400 hover:text-dark-300'
                     }`}
                   >
-                    {day.label}
+                    {t(day.labelKey)}
                   </button>
                 );
               })}
@@ -284,7 +277,7 @@ export default function TradingPlan() {
                 <button
                   onClick={() => startEditItem(idx)}
                   className="p-1 text-dark-500 hover:text-amber-400 opacity-0 group-hover:opacity-100 transition-all"
-                  title="Upraviť"
+                  title={t('editTrade')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -293,7 +286,7 @@ export default function TradingPlan() {
                 <button
                   onClick={() => removeCheckItem(idx)}
                   className="p-1 text-dark-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all"
-                  title="Odstrániť"
+                  title={t('deleteTradeConfirm')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

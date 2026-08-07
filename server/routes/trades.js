@@ -90,7 +90,11 @@ router.put('/:id', (req, res) => {
   const newNotes = notes !== undefined ? notes : existing.notes;
   const newEmotions = emotions !== undefined ? (Array.isArray(emotions) ? emotions.join(',') : emotions) : existing.emotions;
 
-  const profit_loss = calculatePnL(newType, newEntryPrice, newExitPrice, newQuantity);
+  // Honor an explicitly provided P&L (e.g. from the journal/close flow or test
+  // harness); fall back to the price-delta estimate when the client omits it.
+  const profit_loss = req.body.profit_loss !== undefined
+    ? req.body.profit_loss
+    : calculatePnL(newType, newEntryPrice, newExitPrice, newQuantity);
 
   const newStatus = newExitPrice ? 'closed' : (status || existing.status);
 

@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
-import { getStats, getAccounts, getTrades, getTradingPlan, getAIStatus } from '../api';
+import { getStats, getAccounts, getTrades, getTradingPlan } from '../api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAIContext } from '../context/AIContext';
 import StatCard from '../components/StatCard';
 import EquityCurve from '../components/EquityCurve';
 import ActivityCalendar from '../components/ActivityCalendar';
 import CsvUploader from '../components/CsvUploader';
 import PositionSizeCalculator from '../components/PositionSizeCalculator';
 import PsychologicalAnalysis from '../components/PsychologicalAnalysis';
+import AIPropCoachWidget from '../components/AIPropCoachWidget';
+import WhatIfDisciplinedSimulator from '../components/WhatIfDisciplinedSimulator';
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
@@ -17,17 +20,22 @@ export default function Dashboard() {
   const [csvDrawerOpen, setCsvDrawerOpen] = useState(false);
   const [calcDrawerOpen, setCalcDrawerOpen] = useState(false);
   const [tradingPlan, setTradingPlan] = useState(null);
-  const [aiStatus, setAiStatus] = useState(null);
   const { t } = useLanguage();
 
+  // Central AI State — live guardrail values driven by the Cloudflare Worker engine
+  const {
+    riskMultiplier: aiRiskMultiplier,
+    isTradingLocked,
+    planViolations,
+  } = useAIContext();
+
   const loadData = () => {
-    Promise.all([getStats(accountType === 'all' ? undefined : { account_type: accountType }), getTrades({ account_type: accountType }), getAccounts(), getTradingPlan(), getAIStatus()])
-      .then(([statsData, tradesData, accountsData, planData, aiStatusData]) => {
+    Promise.all([getStats(accountType === 'all' ? undefined : { account_type: accountType }), getTrades({ account_type: accountType }), getAccounts(), getTradingPlan()])
+      .then(([statsData, tradesData, accountsData, planData]) => {
         setStats(statsData);
         setTrades(tradesData);
         setAccounts(accountsData);
         setTradingPlan(planData);
-        setAiStatus(aiStatusData);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -69,14 +77,21 @@ export default function Dashboard() {
   const lossPercent = dailyLossLimit > 0 ? Math.min(100, (currentLoss / dailyLossLimit) * 100) : 0;
   const lossBarStatus = lossPercent < 50 ? 'safe' : lossPercent < 80 ? 'warning' : 'danger';
 
-  // AI risk multiplier from guardrail
-  const aiRiskMultiplier = aiStatus?.guardrail?.riskMultiplier ?? 1.0;
-  const effectiveMaxLossLimit = dailyLossLimit * aiRiskMultiplier;
 
   const formatCurrency = (val) => `$${parseFloat(val || 0).toFixed(2)}`;
+  // Empty-state guard: with no closed trades, KPIs show "--" instead of misleading 0% / N/A values
+  const hasClosedTrades = (statsData?.closedTrades || 0) > 0;
 
   return (
     <div className="space-y-4 animate-fade-in">
+      {/* Financial Disclaimer — compliance banner, always visible */}
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 flex items-start gap-2.5">
+        <span className="text-sm">⚖️</span>
+        <p className="text-[11px] text-amber-300/80 leading-relaxed">
+          {t('disclaimer')}
+        </p>
+      </div>
+
       {/* Prop-Firm Guardrail Bar */}
       {propFirmAccount && (
         <div className="oled-card p-4">
@@ -86,6 +101,11 @@ export default function Dashboard() {
               {aiRiskMultiplier < 1.0 && (
                 <span className="text-[10px] font-bold text-red-400 ml-1">
                   (AI: {(aiRiskMultiplier * 100).toFixed(0)}%)
+                </span>
+              )}
+              {isTradingLocked && (
+                <span className="text-[10px] font-bold text-red-400 bg-red-500/10 border border-red-500/30 px-1.5 py-0.5 rounded-full ml-1 animate-pulse">
+                  {t('aiLockedBadge')}
                 </span>
               )}
               </span>
@@ -108,14 +128,17 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* AI Prop Coach — live Central AI State widget */}
+      <AIPropCoachWidget />
+
       {/* AI Plan Violations */}
-      {aiStatus?.planViolations?.length > 0 && (
+      {planViolations?.length > 0 && (
         <div className="oled-card p-4 border border-red-500/20 animate-slide-up">
           <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-red-400 flex items-center gap-2 mb-2">
             ⚠️ AI Plan Violations Detected
           </span>
           <div className="space-y-1.5">
-            {aiStatus.planViolations.map((v, i) => (
+            {planViolations.map((v, i) => (
               <div key={i} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
                 v.severity === 'critical' ? 'bg-red-500/10 border border-red-500/20' : 'bg-amber-500/10 border border-amber-500/20'
               }`}>
@@ -223,8 +246,8 @@ export default function Dashboard() {
         />
         <StatCard
           label={t('winRate')}
-          value={`${statsData.winRate}%`}
-          subtext={`${statsData.wins}W / ${statsData.losses}L`}
+          value={hasClosedTrades ? `${statsData.winRate}%` : '--'}
+          subtext={hasClosedTrades ? `${statsData.wins}W / ${statsData.losses}L` : t('addFirstTrade')}
           color="blue"
           icon={
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -234,9 +257,9 @@ export default function Dashboard() {
         />
         <StatCard
           label={t('profitFactor')}
-          value={statsData.profitFactor}
-          subtext={parseFloat(statsData.profitFactor) >= 1 ? t('profitableStrategy') : t('needsImprovement')}
-          color={parseFloat(statsData.profitFactor) >= 1 ? 'emerald' : 'red'}
+          value={hasClosedTrades ? statsData.profitFactor : '--'}
+          subtext={hasClosedTrades ? (parseFloat(statsData.profitFactor) >= 1 ? t('profitableStrategy') : t('needsImprovement')) : t('addFirstTrade')}
+          color={hasClosedTrades && parseFloat(statsData.profitFactor) >= 1 ? 'emerald' : 'red'}
           icon={
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
@@ -245,8 +268,8 @@ export default function Dashboard() {
         />
         <StatCard
           label={t('avgRRR')}
-          value={statsData.avgRRR === 'N/A' ? 'N/A' : `${statsData.avgRRR}:1`}
-          subtext={statsData.avgRRR === 'N/A' ? t('addStopLosses') : t('riskRewardRatio')}
+          value={hasClosedTrades ? (statsData.avgRRR === 'N/A' ? 'N/A' : `${statsData.avgRRR}:1`) : '--'}
+          subtext={hasClosedTrades ? (statsData.avgRRR === 'N/A' ? t('addStopLosses') : t('riskRewardRatio')) : t('addFirstTrade')}
           color={parseFloat(statsData.avgRRR) >= 2 ? 'emerald' : parseFloat(statsData.avgRRR) >= 1 ? 'amber' : 'purple'}
           icon={
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -256,8 +279,8 @@ export default function Dashboard() {
         />
         <StatCard
           label={t('maxDrawdown')}
-          value={`${statsData.maxDrawdownPercent}%`}
-          subtext={`$${parseFloat(statsData.maxDrawdown || 0).toFixed(0)}`}
+          value={hasClosedTrades ? `${statsData.maxDrawdownPercent}%` : '--'}
+          subtext={hasClosedTrades ? `$${parseFloat(statsData.maxDrawdown || 0).toFixed(0)}` : t('addFirstTrade')}
           color="red"
           icon={
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -294,6 +317,9 @@ export default function Dashboard() {
           color="red"
         />
       </div>
+
+      {/* 🧪 What-If Discipline Simulator — full-width prominent card */}
+      <WhatIfDisciplinedSimulator accountType={accountType} />
 
       {/* Center Stage: Equity Curve + Activity Calendar */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

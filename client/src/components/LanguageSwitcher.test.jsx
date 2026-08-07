@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { ThemeProvider } from '../context/ThemeContext';
 import { LanguageProvider } from '../context/LanguageContext';
@@ -37,8 +37,9 @@ describe('LanguageSwitcher', () => {
     render(<LanguageSwitcher />, { wrapper: Wrapper });
     const button = screen.getByRole('button', { name: /select language/i });
     fireEvent.click(button);
-    const englishButton = screen.getByText('English');
-    fireEvent.click(englishButton);
-    expect(localStorage.getItem('language')).toBe('en');
+    // Default language is English — select a different one from the dropdown
+    const slovakButton = screen.getByRole('button', { name: /slovenčina/i });
+    fireEvent.click(slovakButton);
+    expect(localStorage.getItem('language')).toBe('sk');
   });
 });

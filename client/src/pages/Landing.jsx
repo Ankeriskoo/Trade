@@ -80,6 +80,7 @@ export default function Landing() {
   };
 
   const openApp = () => navigate('/');
+  const openPricing = () => navigate('/pricing');
 
   return (
     <div className="min-h-screen bg-[#0a0e1a] text-white overflow-x-hidden">
@@ -364,7 +365,7 @@ export default function Landing() {
               Launch TradeTracker →
             </button>
             <p className="text-dark-500 text-[10px] mt-4">
-              No account required · All data stored locally · 100% free
+              Free to start · All data stored locally · Upgrade anytime
             </p>
           </div>
         </div>
@@ -388,7 +389,7 @@ export default function Landing() {
             <span className="text-dark-700">·</span>
             <span>WebSocket Live</span>
             <span className="text-dark-700">·</span>
-            <span>100% Free</span>
+            <button onClick={openPricing} className="hover:text-gold-400 transition-colors">Pricing</button>
           </div>
         </div>
       </footer>

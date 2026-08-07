@@ -33,6 +33,15 @@ const db = {
 
   // Stats
   getStats: (filters) => ipcRenderer.invoke('db:get-stats', filters || {}),
+
+  // Settings
+  getSetting: (key) => ipcRenderer.invoke('db:get-setting', key),
+  saveSetting: (key, value) => ipcRenderer.invoke('db:save-setting', key, value),
+
+  // Chat Messages
+  getChatMessages: () => ipcRenderer.invoke('db:get-chat-messages'),
+  addChatMessage: (data) => ipcRenderer.invoke('db:add-chat-message', data),
+  clearChatMessages: () => ipcRenderer.invoke('db:clear-chat-messages'),
 };
 
 // Expose a minimal, safe API to the renderer process.

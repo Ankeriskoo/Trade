@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getAccounts, getStrategies, getTradingPlan } from '../api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAIContext } from '../context/AIContext';
 import EmotionTags from './EmotionTags';
 
 export default function TradeForm({ onSubmit, initialData, onClose }) {
@@ -27,6 +28,10 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const { t } = useLanguage();
+
+  // Central AI State — the AI Guardrail can lock trading globally, which
+  // disables every trade entry control until it unlocks.
+  const { isTradingLocked } = useAIContext();
 
   useEffect(() => {
     Promise.all([getAccounts(), getStrategies(), getTradingPlan()]).then(([accs, strats, plan]) => {
@@ -74,6 +79,7 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isTradingLocked) return; // AI guardrail lock — never allow entry while locked
     if (!validate()) return;
     setLoading(true);
 
@@ -144,6 +150,17 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {/* AI Guardrail lock notice */}
+          {isTradingLocked && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex items-start gap-2 animate-slide-up">
+              <span className="text-base">🔒</span>
+              <div>
+                <p className="font-bold">{t('tradingLockedByAI')}</p>
+                <p className="text-red-300/70 mt-0.5">{t('tradeLockedDesc')}</p>
+              </div>
+            </div>
+          )}
+
           {/* Account */}
           <div>
             <label className="block text-xs font-medium text-dark-400 uppercase tracking-wider mb-1.5">{t('account')} *</label>
@@ -387,10 +404,10 @@ export default function TradeForm({ onSubmit, initialData, onClose }) {
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || isTradingLocked}
               className="flex-1 btn-3d btn-3d-primary action-pulse disabled:opacity-50"
             >
-              {loading ? t('saving') : initialData ? t('updateTrade') : t('addTrade')}
+              {isTradingLocked ? '🔒 AI Locked' : (loading ? t('saving') : initialData ? t('updateTrade') : t('addTrade'))}
             </button>
           </div>
         </form>

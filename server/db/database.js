@@ -161,12 +161,37 @@ if (!columnExists('journal_entries', 'ai_advice')) {
   db.exec(`ALTER TABLE journal_entries ADD COLUMN ai_advice TEXT DEFAULT ''`);
 }
 
+// Migration: Add lock_trading column to journal_entries (AI guardrail verdict)
+if (!columnExists('journal_entries', 'lock_trading')) {
+  db.exec(`ALTER TABLE journal_entries ADD COLUMN lock_trading INTEGER DEFAULT 0`);
+}
+
+// Migration: Add ai_advice column to guardrail_state (latest AI verdict)
+if (!columnExists('guardrail_state', 'ai_advice')) {
+  db.exec(`ALTER TABLE guardrail_state ADD COLUMN ai_advice TEXT DEFAULT ''`);
+}
+
+// Migration: Add survival_odds column to guardrail_state (latest AI survival estimate)
+if (!columnExists('guardrail_state', 'survival_odds')) {
+  db.exec(`ALTER TABLE guardrail_state ADD COLUMN survival_odds REAL`);
+}
+
 // App settings key-value store (IPC db:get-settings / db:set-setting)
 db.exec(`
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     updated_at TEXT DEFAULT (datetime('now'))
+  );
+`);
+
+// Chat message history (persists AI Coach conversations across restarts)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+    text TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
   );
 `);
 

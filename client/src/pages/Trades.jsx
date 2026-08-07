@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { getTrades, createTrade, updateTrade, deleteTrade, getAccounts } from '../api';
 import { useLanguage } from '../context/LanguageContext';
+import { useAIContext } from '../context/AIContext';
+import { useToast } from '../context/ToastContext';
 import { formatDate } from '../i18n/translations';
 import TradeForm from '../components/TradeForm';
 
@@ -35,6 +37,10 @@ export default function Trades() {
     return saved ? { ...DEFAULT_COLUMNS, ...JSON.parse(saved) } : DEFAULT_COLUMNS;
   });
   const { t, language } = useLanguage();
+  const { toast } = useToast();
+
+  // Central AI State — trade entry is disabled while the AI guardrail has trading locked
+  const { isTradingLocked } = useAIContext();
 
   const toggleColumn = (key) => {
     setColumns(prev => {
@@ -80,18 +86,21 @@ export default function Trades() {
     await createTrade(data);
     setShowForm(false);
     loadTrades();
+    toast(t('tradeAdded'), 'success');
   };
 
   const handleUpdate = async (data) => {
     await updateTrade(editingTrade.id, data);
     setEditingTrade(null);
     loadTrades();
+    toast(t('tradeUpdated'), 'success');
   };
 
   const handleDelete = async (id) => {
     if (!confirm(t('deleteTradeConfirm'))) return;
     await deleteTrade(id);
     loadTrades();
+    toast(t('tradeDeleted'), 'success');
   };
 
   // --- Bulk selection & actions ---
@@ -124,7 +133,7 @@ export default function Trades() {
   };
 
   const handleBulkDelete = async () => {
-    if (!confirm(`Naozaj chcete vymazať ${selectedIds.length} obchodov?`)) return;
+    if (!confirm(t('bulkDeleteConfirm').replace('{count}', selectedIds.length))) return;
     setBulkLoading(true);
     try {
       await Promise.all(selectedIds.map(id => deleteTrade(id)));
@@ -200,12 +209,22 @@ export default function Trades() {
         </div>
         <button
           onClick={() => { setEditingTrade(null); setShowForm(true); }}
-          className="btn-3d btn-3d-primary action-pulse inline-flex items-center gap-2"
+          disabled={isTradingLocked}
+          title={isTradingLocked ? t('tradingLockedTitle') : t('newTrade')}
+          className={`btn-3d btn-3d-primary action-pulse inline-flex items-center gap-2 ${
+            isTradingLocked ? 'opacity-60 cursor-not-allowed grayscale' : ''
+          }`}
         >
-          <svg className="w-4 h-4 animate-icon-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          {t('newTrade')}
+          {isTradingLocked ? (
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          ) : (
+            <svg className="w-4 h-4 animate-icon-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+          )}
+          {isTradingLocked ? '🔒 AI Locked' : t('newTrade')}
         </button>
       </div>
 
@@ -249,14 +268,15 @@ export default function Trades() {
             <button
               onClick={() => setSelectedIds([])}
               className="p-1 rounded hover:bg-dark-800/50 transition-colors"
-              title="Zrušiť výber"
+              title={t('cancelSelection')}
             >
               <svg className="w-4 h-4 text-dark-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
             <span className="text-sm font-semibold text-white">
-              <span className="text-amber-400">{selectedIds.length}</span> vybraných
+              <span className="text-amber-400">{selectedIds.length}</span>
+              {t('selectedCount').replace('{count}', '')}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -278,7 +298,7 @@ export default function Trades() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
                 )}
-                Zatvoriť ({openSelectedCount})
+                {t('closeSelected').replace('{count}', openSelectedCount)}
               </button>
             )}
             <button
@@ -293,7 +313,7 @@ export default function Trades() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
               )}
-              Vymazať ({selectedIds.length})
+              {t('deleteSelected').replace('{count}', selectedIds.length)}
             </button>
           </div>
         </div>
@@ -316,9 +336,10 @@ export default function Trades() {
           <p className="text-dark-400 text-sm mb-4">{t('addFirstTrade')}</p>
           <button
             onClick={() => { setEditingTrade(null); setShowForm(true); }}
-            className="btn-3d btn-3d-primary action-pulse"
+            disabled={isTradingLocked}
+            className={`btn-3d btn-3d-primary action-pulse ${isTradingLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
           >
-            {t('addYourFirstTrade')}
+            {isTradingLocked ? '🔒 AI Locked — Entry Disabled' : t('addYourFirstTrade')}
           </button>
         </div>
       ) : (

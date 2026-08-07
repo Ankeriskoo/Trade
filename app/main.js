@@ -19,7 +19,11 @@ process.env.DB_PATH = path.join(app.getPath('userData'), 'trading.db');
 
 // Expose the backend URL to the renderer through an IPC channel. This is
 // more reliable than environment variables or command-line arguments.
-ipcMain.handle('get-backend-url', () => BACKEND_URL);
+// preload.js uses sendSync(), so register an `on` handler (sendSync needs
+// event.returnValue, not a promise-based handle).
+ipcMain.on('get-backend-url', (event) => {
+  event.returnValue = BACKEND_URL;
+});
 
 // Backend URL points to the remote AWS server by default.
 // Override with BACKEND_URL env var for local development.
@@ -148,6 +152,15 @@ function waitForBackendStartup(backend, timeout = 15000) {
 }
 
 async function createMainWindow(serverEvents, frontendUrl) {
+  // Always load the frontend from a local (trustworthy) origin.
+  // The frontend URL is either the local Express server (packaged) or Vite dev
+  // server (development). API calls go to BACKEND_URL set by the preload.
+  // Resolve it BEFORE the health check below so local-only mode (where no
+  // explicit URL is passed) never probes an undefined host.
+  if (!frontendUrl) {
+    frontendUrl = app.isPackaged ? BACKEND_URL : 'http://127.0.0.1:5173';
+  }
+
   // Wait for the local server that serves the frontend to be ready.
   // serverEvents is null only when connecting to a remote backend without
   // a local server; in that case we still validate the backend is reachable.
@@ -196,12 +209,6 @@ async function createMainWindow(serverEvents, frontendUrl) {
     handleStartupError(new Error(`Failed to load page: ${errorDescription}`));
   });
 
-  // Always load the frontend from a local (trustworthy) origin.
-  // The frontend URL is either the local Express server (packaged) or Vite dev
-  // server (development). API calls go to BACKEND_URL set by the preload.
-  if (!frontendUrl) {
-    frontendUrl = app.isPackaged ? BACKEND_URL : 'http://127.0.0.1:5173';
-  }
   log(`Loading frontend from ${frontendUrl}`);
   await mainWindow.loadURL(frontendUrl);
 }

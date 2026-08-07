@@ -138,7 +138,7 @@ function getJournal() {
 }
 
 function addJournalEntry(data) {
-  const { tradeId, rawText, emotion, riskMultiplier, aiAdvice } = data || {};
+  const { tradeId, rawText, emotion, riskMultiplier, aiAdvice, lockTrading } = data || {};
   if (!rawText) {
     const err = new Error('rawText is required');
     err.code = 'VALIDATION';
@@ -146,8 +146,8 @@ function addJournalEntry(data) {
   }
 
   const result = db.prepare(
-    `INSERT INTO journal_entries (trade_id, audio_transcript, emotion_tag, ai_sentiment, tags, quick_notes, risk_multiplier, ai_advice)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO journal_entries (trade_id, audio_transcript, emotion_tag, ai_sentiment, tags, quick_notes, risk_multiplier, ai_advice, lock_trading)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     tradeId || null,
     rawText,
@@ -156,7 +156,8 @@ function addJournalEntry(data) {
     JSON.stringify([]),
     rawText.substring(0, 200),
     riskMultiplier ?? null,
-    aiAdvice || ''
+    aiAdvice || '',
+    lockTrading ? 1 : 0
   );
 
   return { id: result.lastInsertRowid, ...data };
@@ -347,6 +348,43 @@ function getStats(filters = {}) {
 }
 
 // ── IPC Handler Registration ─────────────────────────────────────────
+// ── App Settings ──────────────────────────────────────────────────────
+function getSetting(key) {
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
+  return row ? row.value : null;
+}
+
+function saveSetting(key, value) {
+  db.prepare(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+  ).run(key, value);
+  return { key, saved: true };
+}
+
+// ── Chat Messages ────────────────────────────────────────────────────
+function getChatMessages() {
+  return db.prepare('SELECT id, role, text, created_at FROM chat_messages ORDER BY id ASC').all();
+}
+
+function addChatMessage(data) {
+  const { role, text } = data || {};
+  if (!role || !text) {
+    const err = new Error('role and text are required');
+    err.code = 'VALIDATION';
+    throw err;
+  }
+  const result = db.prepare(
+    'INSERT INTO chat_messages (role, text) VALUES (?, ?)'
+  ).run(role, text);
+  return { id: result.lastInsertRowid, role, text };
+}
+
+function clearChatMessages() {
+  db.prepare('DELETE FROM chat_messages').run();
+  return { cleared: true };
+}
+
 function registerDbHandlers() {
   ipcMain.handle('db:get-trades', (event, filters) => getTrades(filters));
   ipcMain.handle('db:add-trade', (event, data) => addTrade(data));
@@ -361,7 +399,14 @@ function registerDbHandlers() {
 
   ipcMain.handle('db:get-stats', (event, filters) => getStats(filters));
 
+  ipcMain.handle('db:get-setting', (event, key) => getSetting(key));
+  ipcMain.handle('db:save-setting', (event, key, value) => saveSetting(key, value));
+
+  ipcMain.handle('db:get-chat-messages', () => getChatMessages());
+  ipcMain.handle('db:add-chat-message', (event, data) => addChatMessage(data));
+  ipcMain.handle('db:clear-chat-messages', () => clearChatMessages());
+
   console.log('[db] IPC handlers registered');
 }
 
-module.exports = { registerDbHandlers, getTrades, addTrade, updateTrade, deleteTrade, getJournal, addJournalEntry, getPlan, savePlan, getStats };
+module.exports = { registerDbHandlers, getTrades, addTrade, updateTrade, deleteTrade, getJournal, addJournalEntry, getPlan, savePlan, getStats, getSetting, saveSetting, getChatMessages, addChatMessage, clearChatMessages };

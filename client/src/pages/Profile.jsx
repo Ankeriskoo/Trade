@@ -1,17 +1,28 @@
 import { useState, useEffect, useRef } from 'react';
-import { getProfile, updateProfile, exportTrades } from '../api';
+import { Link } from 'react-router-dom';
+import { getProfile, updateProfile, exportTrades, loadDemoData, clearAllData, getSetting, saveSetting } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
+import { usePlan } from '../hooks/usePlan';
 import { getInitials } from '../utils/profile';
 
 export default function Profile() {
   const { t } = useLanguage();
   const { theme, setTheme, THEMES } = useTheme();
+  const { toast } = useToast();
+  const { plan, isPro } = usePlan();
   const [profile, setProfile] = useState({ display_name: '', email: '', avatar: '' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [contentFilter, setContentFilter] = useState(false);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    getSetting('content_filter').then(v => setContentFilter(v === 'true')).catch(() => {});
+  }, []);
 
   useEffect(() => {
     getProfile()
@@ -100,8 +111,34 @@ export default function Profile() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      toast(t('exportComplete'), 'success');
     } catch {
-      alert(t('exportError'));
+      toast(t('exportError'), 'error');
+    }
+  };
+
+  const handleLoadDemo = async () => {
+    setDemoBusy(true);
+    try {
+      await loadDemoData();
+      toast(t('demoDataLoaded'), 'success');
+    } catch {
+      toast(t('exportError'), 'error');
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleClearData = async () => {
+    if (!confirm(t('clearDataConfirm'))) return;
+    setDemoBusy(true);
+    try {
+      await clearAllData();
+      toast(t('dataCleared'), 'success');
+    } catch {
+      toast(t('exportError'), 'error');
+    } finally {
+      setDemoBusy(false);
     }
   };
 
@@ -267,13 +304,29 @@ export default function Profile() {
         </div>
       </div>
 
-      {/* Data Export */}
+      {/* Data & Sync */}
       <div className="glass-card p-6 md:p-8">
-        <h3 className="text-lg font-semibold text-white flex items-center gap-2 mb-4">
-          <span className="text-purple-400">💾</span> {t('exportData')}
-        </h3>
-        <p className="text-dark-400 text-sm mb-4">{t('exportDataSubtitle')}</p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+            <span className="text-purple-400">💾</span> {t('dataAndSync')}
+          </h3>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-dark-400 border border-dark-600 rounded-full px-2.5 py-1">
+            {t('cloudSyncComingSoon')}
+          </span>
+        </div>
+
+        {/* Local storage notice — builds trust about where data lives */}
+        <div className="flex items-start gap-2.5 rounded-xl bg-blue-500/5 border border-blue-500/20 px-4 py-3 mb-5">
+          <span className="text-sm">💻</span>
+          <div>
+            <p className="text-xs font-semibold text-blue-300">{t('dataLocalLabel')}</p>
+            <p className="text-[10px] text-dark-400 mt-0.5">{t('lastSyncNever')}</p>
+          </div>
+        </div>
+
+        {/* Export buttons */}
+        <p className="text-dark-400 text-sm mb-3">{t('exportDataSubtitle')}</p>
+        <div className="flex flex-wrap gap-3 mb-5">
           <button
             onClick={() => handleExport('json')}
             className="btn-3d btn-3d-secondary inline-flex items-center gap-2"
@@ -293,7 +346,106 @@ export default function Profile() {
             {t('exportCsv')}
           </button>
         </div>
+
+        {/* Cloud sync — not yet implemented, clearly labeled */}
+        <div className="flex items-center justify-between rounded-xl bg-dark-800/40 border border-dark-700 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <span className="text-base">☁️</span>
+            <div>
+              <p className="text-sm font-medium text-white">{t('cloudSync')}</p>
+              <p className="text-[10px] text-dark-400">{t('cloudSyncDesc')}</p>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-gold-400 border border-gold-500/30 rounded-full px-2.5 py-1">
+            {t('cloudSyncComingSoon')}
+          </span>
+        </div>
       </div>
+
+      {/* Demo Data */}
+      <div className="glass-card p-6 md:p-8">
+        <h3 className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
+          <span className="text-emerald-400">🧪</span> {t('demoData')}
+        </h3>
+        <p className="text-dark-400 text-sm mb-4">{t('demoDataDesc')}</p>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={handleLoadDemo}
+            disabled={demoBusy}
+            className="btn-3d btn-3d-primary inline-flex items-center gap-2 disabled:opacity-50"
+          >
+            {demoBusy && <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+            {t('loadDemoData')}
+          </button>
+          <button
+            onClick={handleClearData}
+            disabled={demoBusy}
+            className="btn-3d btn-3d-danger inline-flex items-center gap-2 disabled:opacity-50"
+          >
+            {t('clearAllData')}
+          </button>
+        </div>
+      </div>
+
+      {/* Content Filter — optional strong-language blurring */}
+      <div className="glass-card p-6 md:p-8">
+        <h3 className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
+          <span className="text-amber-400">🛡️</span> {t('contentFilter')}
+        </h3>
+        <p className="text-dark-400 text-sm mb-3">{t('contentFilterDesc')}</p>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={contentFilter}
+            onChange={(e) => {
+              setContentFilter(e.target.checked);
+              saveSetting('content_filter', String(e.target.checked)).catch(() => {});
+            }}
+            className="w-4 h-4 rounded border-dark-600 bg-dark-800 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-0 cursor-pointer"
+          />
+          <span className={`text-xs font-bold uppercase tracking-wider ${contentFilter ? 'text-emerald-400' : 'text-dark-400'}`}>
+            {contentFilter ? '✓ On' : 'Off'}
+          </span>
+        </label>
+      </div>
+
+      {/* Plan / Upgrade */}
+      <div className="glass-card p-6 md:p-8">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+            <span className="text-gold-400">⭐</span> {t('currentPlan')}
+          </h3>
+          <span className="text-xs font-bold uppercase tracking-wider text-gold-400 border border-gold-500/30 rounded-full px-3 py-1">
+            {plan === 'free' ? t('planFree') : plan === 'pro' ? t('planPro') : t('planElite')}
+            {isPro && ' ✓'}
+          </span>
+        </div>
+        <p className="text-dark-400 text-sm mt-2 mb-4">
+          {t('pricingDesc')}
+        </p>
+        <Link to="/pricing" className="btn-3d btn-3d-primary inline-flex items-center gap-2">
+          ⭐ {t('upgrade')}
+        </Link>
+      </div>
+
+      {/* Legal */}
+      <div className="glass-card p-6 md:p-8">
+        <h3 className="text-lg font-semibold text-white flex items-center gap-2 mb-4">
+          <span className="text-blue-400">⚖️</span> {t('legal')}
+        </h3>
+        <div className="space-y-2">
+          <Link to="/legal?section=terms" className="block text-sm text-dark-200 hover:text-gold-400 transition-colors">
+            📜 {t('termsOfService')}
+          </Link>
+          <Link to="/legal?section=privacy" className="block text-sm text-dark-200 hover:text-gold-400 transition-colors">
+            🔒 {t('privacyPolicy')}
+          </Link>
+          <Link to="/legal?section=disclaimer" className="block text-sm text-dark-200 hover:text-gold-400 transition-colors">
+            ⚠️ {t('financialDisclaimer')}
+          </Link>
+        </div>
+      </div>
+
     </div>
   );
 }

@@ -34,7 +34,7 @@
     "productName": "TradeTracker",
     "icon": "icon.png",
     "directories": {
-      "output": "../dist"
+      "output": "../dist-electron"
     },
     "files": [
       "**/*",

@@ -9,9 +9,9 @@ describe('LanguageContext', () => {
     localStorage.clear();
   });
 
-  it('should default to Slovak (sk) when no language is saved', () => {
+  it('should default to English (en) when no language is saved', () => {
     const { result } = renderHook(() => useLanguage(), { wrapper });
-    expect(result.current.language).toBe('sk');
+    expect(result.current.language).toBe('en');
   });
 
   it('should return a working t() function', () => {
@@ -20,9 +20,9 @@ describe('LanguageContext', () => {
     expect(result.current.t('dashboard')).toBeTruthy();
   });
 
-  it('should return translated text for the current language', () => {
+  it('should return translated text for the current language (English by default)', () => {
     const { result } = renderHook(() => useLanguage(), { wrapper });
-    expect(result.current.t('dashboard')).toBe('Prehľad');
+    expect(result.current.t('dashboard')).toBe('Dashboard');
   });
 
   it('should change language with changeLanguage()', () => {
@@ -55,7 +55,7 @@ describe('LanguageContext', () => {
     expect(result.current.t('dashboard')).toBe('Главная');
   });
 
-  it('should fall back to Slovak key if translation is missing', () => {
+  it('should fall back to English when a key is missing in a non-default language', () => {
     const { result } = renderHook(() => useLanguage(), { wrapper });
     // Non-existent key should return the key itself
     expect(result.current.t('nonExistentKey')).toBe('nonExistentKey');

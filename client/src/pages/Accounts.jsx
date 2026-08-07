@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAccounts, createAccount, updateAccount, deleteAccount, createStrategy, getStrategies, deleteStrategy } from '../api';
 import { useLanguage } from '../context/LanguageContext';
+import { useToast } from '../context/ToastContext';
 import { formatDate } from '../i18n/translations';
 import AccountForm from '../components/AccountForm';
 
@@ -12,6 +13,7 @@ export default function Accounts() {
   const [editingAccount, setEditingAccount] = useState(null);
   const [newStrategyName, setNewStrategyName] = useState('');
   const { t, language } = useLanguage();
+  const { toast } = useToast();
 
   const loadData = useCallback(() => {
     Promise.all([getAccounts(), getStrategies()]).then(([accs, strats]) => {
@@ -27,18 +29,21 @@ export default function Accounts() {
     await createAccount(data);
     setShowAccountForm(false);
     loadData();
+    toast(t('accountAdded'), 'success');
   };
 
   const handleUpdateAccount = async (data) => {
     await updateAccount(editingAccount.id, data);
     setEditingAccount(null);
     loadData();
+    toast(t('accountUpdated'), 'success');
   };
 
   const handleDeleteAccount = async (id) => {
     if (!confirm(t('deleteAccountConfirm'))) return;
     await deleteAccount(id);
     loadData();
+    toast(t('accountDeleted'), 'success');
   };
 
   const handleAddStrategy = async (e) => {
@@ -48,8 +53,9 @@ export default function Accounts() {
       await createStrategy({ name: newStrategyName.trim() });
       setNewStrategyName('');
       loadData();
+      toast(t('strategyAdded'), 'success');
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to create strategy');
+      toast(err.response?.data?.error || 'Failed to create strategy', 'error');
     }
   };
 
@@ -57,6 +63,7 @@ export default function Accounts() {
     if (!confirm(t('deleteStrategyConfirm'))) return;
     await deleteStrategy(id);
     loadData();
+    toast(t('strategyDeleted'), 'success');
   };
 
   if (loading) {

@@ -1,7 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { jsPDF } from 'jspdf';
 import { getPlaybookInsights, getDisciplineScore, getWeeklyReport } from '../api';
+import { useLanguage } from '../context/LanguageContext';
+import { usePlan } from '../hooks/usePlan';
+import { useToast } from '../context/ToastContext';
+import WhatIfDisciplinedSimulator from '../components/WhatIfDisciplinedSimulator';
+import ProBadge from '../components/ProBadge';
+import UpgradeModal from '../components/UpgradeModal';
 
 export default function Playbook() {
   const [insights, setInsights] = useState(null);
@@ -9,6 +16,11 @@ export default function Playbook() {
   const [reportGenerating, setReportGenerating] = useState(false);
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const { t } = useLanguage();
+  const { isPro } = usePlan();
+  const { toast } = useToast();
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     Promise.all([
@@ -23,7 +35,10 @@ export default function Playbook() {
 
   useEffect(() => { load(); }, [load]);
 
+  const requirePro = () => { if (!isPro) { setShowPaywall(true); return false; } return true; };
+
   const handleGenerateReport = async () => {
+    if (!requirePro()) return;
     setReportGenerating(true);
     try {
       const { markdown } = await getWeeklyReport();
@@ -34,11 +49,13 @@ export default function Playbook() {
       a.download = `TradeTracker_Weekly_Report_${new Date().toISOString().slice(0, 10)}.md`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {}
+      toast(t('reportGenerated'), 'success');
+    } catch { toast(t('exportError'), 'error'); }
     setReportGenerating(false);
   };
 
   const handleGeneratePDF = async () => {
+    if (!requirePro()) return;
     setPdfGenerating(true);
     try {
       const { markdown } = await getWeeklyReport();
@@ -97,7 +114,8 @@ export default function Playbook() {
       }
 
       doc.save(`TradeTracker_Weekly_Report_${new Date().toISOString().slice(0, 10)}.pdf`);
-    } catch {}
+      toast(t('reportGenerated'), 'success');
+    } catch { toast(t('exportError'), 'error'); }
     setPdfGenerating(false);
   };
 
@@ -122,9 +140,12 @@ export default function Playbook() {
     <div className="space-y-4 animate-fade-in">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-bold text-white tracking-tight">
-          🧠 Smart Playbook
+          🧠 {t('smartPlaybook')}
         </h1>
-        <button onClick={load} className="btn-3d btn-3d-secondary btn-3d-sm text-xs p-2" title="Refresh">🔄</button>
+        <div className="flex items-center gap-2">
+          {!isPro && <ProBadge featureLabel={t('smartPlaybook')} />}
+          <button onClick={load} className="btn-3d btn-3d-secondary btn-3d-sm text-xs p-2" title="Refresh">🔄</button>
+        </div>
       </div>
 
       {!hasData && (
@@ -132,12 +153,21 @@ export default function Playbook() {
           <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
             <span className="text-3xl">📊</span>
           </div>
-          <h2 className="text-white font-semibold mb-2">Not Enough Data</h2>
-          <p className="text-dark-400 text-sm max-w-md mx-auto">
-            Trade more and journal your emotions to unlock AI insights, leakage detection, and equity projections.
+          <h2 className="text-white font-semibold mb-2">{t('notEnoughData')}</h2>
+          <p className="text-dark-400 text-sm max-w-md mx-auto mb-5">
+            {t('notEnoughDataDesc')}
           </p>
+          <button
+            onClick={() => navigate('/trades')}
+            className="btn-3d btn-3d-primary action-pulse inline-flex items-center gap-2 text-sm"
+          >
+            ➕ {t('addYourFirstTrade')}
+          </button>
         </div>
       )}
+
+      {/* What-If Discipline Simulator — always visible, even without playbook data */}
+      <WhatIfDisciplinedSimulator />
 
       {hasData && (
         <>
@@ -361,6 +391,7 @@ export default function Playbook() {
       <div className="oled-card p-5 text-center border border-purple-500/20">
         <h2 className="text-sm font-semibold text-white mb-2 flex items-center justify-center gap-2">
           <span className="text-purple-400">📋</span> Weekly AI Report
+          {!isPro && <ProBadge featureLabel="Weekly AI Report" />}
         </h2>
         <p className="text-dark-400 text-xs mb-4">
           AI-generated report with full performance analysis, emotion breakdown,
@@ -395,6 +426,8 @@ export default function Playbook() {
           </button>
         </div>
       </div>
+
+      {showPaywall && <UpgradeModal featureLabel="Weekly AI Report" onClose={() => setShowPaywall(false)} />}
     </div>
   );
 }

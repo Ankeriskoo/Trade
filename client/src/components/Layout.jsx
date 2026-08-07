@@ -3,30 +3,45 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { getStats, getProfile } from '../api';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import useAIWebSocket from '../hooks/useAIWebSocket';
+import { useAIContext } from '../context/AIContext';
 import ThemeToggle from './ThemeToggle';
 import LanguageSwitcher from './LanguageSwitcher';
+import UnlockGuardrailModal from './UnlockGuardrailModal';
 import { getInitials } from '../utils/profile';
 
-function AIStatusBadge({ aiStatus }) {
+// Negative emotions drive an orange/red indicator so the sidebar always
+// reflects the same emotional state shown by the Prop Coach and Guardrail.
+const NEGATIVE_EMOTIONS = ['revenge', 'frustrated', 'greedy', 'fearful', 'anxious'];
+
+function AIStatusBadge() {
+  const { t } = useLanguage();
+  const { status: aiStatus, isTradingLocked, currentEmotion } = useAIContext();
   if (!aiStatus) return null;
-  const { mindset, riskScore, guardrail } = aiStatus;
-  const locked = guardrail?.locked;
+  const { riskScore } = aiStatus;
+  const locked = isTradingLocked;
+  const negative = NEGATIVE_EMOTIONS.includes(currentEmotion);
+
+  const emotionLabel = currentEmotion
+    ? currentEmotion.charAt(0).toUpperCase() + currentEmotion.slice(1)
+    : t('analyzingLabel');
 
   return (
     <div
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all duration-300 $          {locked
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all duration-300 ${
+        locked
           ? 'bg-red-500/15 text-red-400 border border-red-500/30 animate-pulse'
-          : riskScore < 30
-            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+          : negative
+            ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
             : riskScore > 60
               ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-              : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
       }`}
-      title={`Risk Score: ${riskScore}/100`}
+      title={`AI risk score: ${riskScore ?? '—'}/100`}
     >
-      <span className="text-xs">{mindset?.emoji || '🟡'}</span>
-      <span>{locked ? '🔒 LOCKED' : `AI: ${mindset?.label || 'Analyzing...'}`}</span>
+      <span className="text-xs">
+        {locked ? '🔒' : negative ? '⚠️' : '🟢'}
+      </span>
+      <span>{locked ? t('lockedBadge') : `AI: ${emotionLabel}`}</span>
     </div>
   );
 }
@@ -35,33 +50,57 @@ export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [portfolioValue, setPortfolioValue] = useState(0);
   const [profile, setProfile] = useState({ display_name: '', email: '', avatar: '' });
-  const [aiStatus, setAiStatus] = useState(null);
   const { theme } = useTheme();
   const { t } = useLanguage();
 
-  // Real-time AI status via WebSocket (with HTTP polling fallback)
-  const { aiStatus: wsStatus, connected } = useAIWebSocket();
+  // Central AI State — single WebSocket stream + HTTP polling + journal verdicts
+  const {
+    status: ctxStatus,
+    isTradingLocked,
+    aiAdvice,
+    refresh: refreshAI,
+  } = useAIContext();
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
 
   useEffect(() => {
     getProfile().then(setProfile).catch(() => {});
   }, []);
 
-  // Merge WebSocket status with event-based updates
+  // Live countdown for the AI trading-lock banner
+  const [lockRemaining, setLockRemaining] = useState('');
   useEffect(() => {
-    if (wsStatus) setAiStatus(wsStatus);
-  }, [wsStatus]);
+    const lockedUntil = ctxStatus?.guardrail?.lockedUntil;
+    if (!isTradingLocked || !lockedUntil) {
+      setLockRemaining('');
+      return;
+    }
+    const tick = () => {
+      const ms = new Date(lockedUntil).getTime() - Date.now();
+      if (ms <= 0) {
+        setLockRemaining('00:00');
+        refreshAI(); // pull fresh status so the lock banner clears immediately
+        return;
+      }
+      const m = Math.floor(ms / 60000);
+      const s = Math.floor((ms % 60000) / 1000);
+      setLockRemaining(`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
+    };
+    tick();
+    const iv = setInterval(tick, 1000);
+    return () => clearInterval(iv);
+  }, [isTradingLocked, ctxStatus?.guardrail?.lockedUntil, refreshAI]);
 
-  // Sidebar navigation groups — all modules active, no SOON badges
+  // Sidebar navigation groups — all labels localized via the i18n system.
   const sidebarGroups = [
     {
-      label: '🛡️ STRÁŽCA RIZIKA',
+      label: `🛡️ ${t('navRiskGuard')}`,
       items: [
-        { path: '/guardrail', label: 'Live Guardrail', icon: (
+        { path: '/guardrail', label: t('guardrailLive'), icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
         )},
-        { path: '/prop-rules', label: 'Prop-Firm Rules', icon: (
+        { path: '/prop-rules', label: t('propFirmRules'), icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
           </svg>
@@ -69,9 +108,9 @@ export default function Layout() {
       ],
     },
     {
-      label: '🎙️ OBCHODNÝ DENNÍK',
+      label: `🎙️ ${t('navJournal')}`,
       items: [
-        { path: '/journal', label: 'Quick & Voice Journal', icon: (
+        { path: '/journal', label: t('journalQuickVoice'), icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
           </svg>
@@ -84,9 +123,9 @@ export default function Layout() {
       ],
     },
     {
-      label: '🧠 AI ANALYTIK',
+      label: `🧠 ${t('navAIAnalytics')}`,
       items: [
-        { path: '/playbook', label: 'Smart Playbook', icon: (
+        { path: '/playbook', label: t('smartPlaybook'), icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
           </svg>
@@ -99,9 +138,9 @@ export default function Layout() {
       ],
     },
     {
-      label: '⚙️ SYSTÉM',
+      label: `⚙️ ${t('navSystem')}`,
       items: [
-        { path: '/trading-plan', label: 'Trading Plan', icon: (
+        { path: '/trading-plan', label: t('tradingPlanNav'), icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
           </svg>
@@ -143,9 +182,9 @@ export default function Layout() {
           </div>
         </div>
 
-        {/* AI Status Badge */}
+        {/* AI Status Badge — reads the same Central AI State as the Prop Coach */}
         <div className="px-3 py-2 border-b theme-border-b">
-          <AIStatusBadge aiStatus={aiStatus} />
+          <AIStatusBadge />
         </div>
 
         {/* Navigation with section groups */}
@@ -187,6 +226,13 @@ export default function Layout() {
             </p>
           </div>
           <div className="flex flex-col gap-2">
+            {/* Upgrade CTA — visible in the sidebar footer so users can always find pricing */}
+            <NavLink
+              to="/pricing"
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 bg-gradient-to-r from-gold-500/20 to-amber-500/20 border border-gold-500/30 text-gold-400 hover:from-gold-500/30 hover:to-amber-500/30 hover:shadow-[0_0_16px_rgba(245,158,11,0.15)]"
+            >
+              ⭐ {t('upgrade')}
+            </NavLink>
             <ThemeToggle />
             <LanguageSwitcher />
           </div>
@@ -231,7 +277,7 @@ export default function Layout() {
               T
             </div>
             <span className="font-semibold text-sm theme-text-primary">TradeTracker</span>
-            <AIStatusBadge aiStatus={aiStatus} />
+            <AIStatusBadge />
           </div>
           <div className="flex items-center gap-1.5">
             <LanguageSwitcher />
@@ -279,10 +325,46 @@ export default function Layout() {
 
       {/* Main content */}
       <main className="flex-1 md:ml-56 pt-16 md:pt-0">
+        {/* Persistent AI Trading Lock banner — shown across the whole app */}
+        {isTradingLocked && (
+          <div className="sticky top-16 md:top-0 z-30 border-b border-red-500/40 bg-gradient-to-r from-red-950/90 via-red-900/80 to-red-950/90 px-4 py-2.5 flex flex-wrap items-center gap-3 animate-slide-up shadow-[0_0_28px_rgba(239,68,68,0.25)]">
+            <span className="text-xl animate-pulse">🔒</span>
+            <div className="flex-1 min-w-[200px]">
+              <p className="text-sm font-bold text-red-400 uppercase tracking-wider">
+                {t('tradingLockedByAI')}
+              </p>
+              <p className="text-[10px] text-red-300/70 mt-0.5 line-clamp-1">
+                {aiAdvice ? `AI: ${aiAdvice}` : t('tradingLockedDesc')}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {lockRemaining && (
+                <div className="text-center">
+                  <p className="font-mono text-lg font-bold text-white tabular-nums leading-none">{lockRemaining}</p>
+                  <p className="text-[9px] uppercase tracking-wider text-red-300/70 mt-0.5">{t('untilUnlock')}</p>
+                </div>
+              )}
+              <button
+                onClick={() => setShowUnlockModal(true)}
+                className="btn-3d btn-3d-primary btn-3d-sm text-xs"
+              >
+                {t('unlockNow')}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="p-3 md:p-5 max-w-[1400px] mx-auto">
           <Outlet />
         </div>
       </main>
+
+      {/* Unlock Guardrail Friction Modal */}
+      {showUnlockModal && (
+        <UnlockGuardrailModal
+          onClose={() => setShowUnlockModal(false)}
+          onUnlocked={() => refreshAI()}
+        />
+      )}
     </div>
   );
 }
